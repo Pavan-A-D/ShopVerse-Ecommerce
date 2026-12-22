@@ -1,12 +1,18 @@
-/**
- * Product Details Page — dark theme with glass card layout
- */
-
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  RotateCcw,
+  ShieldCheck,
+  Star,
+  Truck,
+} from 'lucide-react';
 import { fetchProductById } from '../services/api';
 import { useCart } from '../context/CartContext';
 import Loader from '../components/Loader';
+import { formatINR, formatRating, getImageUrl } from '../utils/format';
 
 const ProductDetailsPage = () => {
   const { id } = useParams();
@@ -25,80 +31,135 @@ const ProductDetailsPage = () => {
   const handleAdd = () => {
     addToCart(product);
     setAdded(true);
-    setTimeout(() => setAdded(false), 2000);
+    setTimeout(() => setAdded(false), 1800);
   };
 
   if (loading) return <Loader />;
-  if (!product) return (
-    <div className="text-center py-20">
-      <h2 className="text-xl font-bold text-surface-100 mb-2">Product not found</h2>
-      <Link to="/products" className="text-primary-400 hover:underline">← Back to Products</Link>
-    </div>
-  );
+  if (!product) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-24 text-center sm:px-6 lg:px-8">
+        <h1 className="text-xl font-medium text-ink-primary">Product not found</h1>
+        <Link
+          to="/products"
+          className="mt-4 inline-flex items-center gap-1.5 text-sm text-ink-secondary transition-colors duration-150 hover:text-ink-primary"
+        >
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
+          Back to products
+        </Link>
+      </div>
+    );
+  }
 
-  const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
-  const imageUrl = product.image?.startsWith('http') 
-    ? product.image 
-    : `${BACKEND_URL}${product.image}`;
+  const imageUrl = getImageUrl(product.image);
+  const filledStars = Math.round(Number(product.rating) || 0);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="page-enter mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       {/* Breadcrumb */}
-      <nav className="text-sm text-surface-700 mb-8">
-        <Link to="/" className="hover:text-primary-400 transition-colors">Home</Link>
-        <span className="mx-2">/</span>
-        <Link to="/products" className="hover:text-primary-400 transition-colors">Products</Link>
-        <span className="mx-2">/</span>
-        <span className="text-surface-200">{product.name}</span>
+      <nav
+        aria-label="Breadcrumb"
+        className="mb-8 flex flex-wrap items-center gap-1.5 text-sm text-ink-muted"
+      >
+        <Link to="/" className="transition-colors duration-150 hover:text-ink-primary">
+          Home
+        </Link>
+        <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+        <Link to="/products" className="transition-colors duration-150 hover:text-ink-primary">
+          Products
+        </Link>
+        <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+        <span className="truncate text-ink-secondary">{product.name}</span>
       </nav>
 
-      <div className="grid md:grid-cols-2 gap-10">
-        {/* Image */}
-        <div className="glass-card rounded-2xl overflow-hidden">
-          <img src={imageUrl} alt={product.name} className="w-full h-[450px] object-cover" />
+      <div className="grid items-start gap-10 md:grid-cols-2 lg:gap-12">
+        {/* Image frame */}
+        <div className="aspect-[4/3] overflow-hidden rounded-xl border border-hairline bg-card">
+          <img
+            src={imageUrl}
+            alt={product.name}
+            className="h-full w-full object-cover"
+          />
         </div>
 
         {/* Details */}
-        <div className="space-y-5">
-          <span className="inline-block text-xs font-semibold text-primary-400 bg-primary-500/10 px-3 py-1 rounded-full">
-            {product.category}
-          </span>
-          <h1 className="text-3xl font-bold text-surface-100">{product.name}</h1>
-
-          <div className="flex items-center gap-2">
-            <span className="text-yellow-400 text-sm">
-              {'★'.repeat(Math.floor(product.rating))}{'☆'.repeat(5 - Math.floor(product.rating))}
+        <div className="flex flex-col gap-5">
+          <div>
+            <span className="inline-flex rounded-md border border-hairline bg-raised px-2 py-0.5 text-xs text-ink-secondary">
+              {product.category}
             </span>
-            <span className="text-surface-700 text-sm">{product.rating} / 5</span>
+            <h1 className="mt-3 text-3xl font-medium tracking-[-0.02em] text-ink-primary">
+              {product.name}
+            </h1>
           </div>
 
-          <p className="text-surface-200 leading-relaxed">{product.description}</p>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-0.5" aria-hidden="true">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Star
+                  key={n}
+                  className={`h-4 w-4 ${
+                    n <= filledStars
+                      ? 'fill-accent text-accent'
+                      : 'text-raised-hover'
+                  }`}
+                  strokeWidth={1.5}
+                />
+              ))}
+            </div>
+            <span className="font-mono text-sm tabular-nums text-ink-secondary">
+              {formatRating(product.rating)} / 5.0
+            </span>
+          </div>
 
-          <p className="text-4xl font-bold text-surface-100">₹{product.price.toLocaleString('en-IN')}</p>
+          <p className="max-w-lg text-[15px] leading-relaxed text-ink-secondary">
+            {product.description}
+          </p>
 
-          <div className="flex gap-4 pt-3">
+          <p className="font-mono text-3xl font-medium tabular-nums text-ink-primary">
+            {formatINR(product.price)}
+          </p>
+
+          <div className="flex flex-wrap gap-3 pt-2">
             <button
               onClick={handleAdd}
               disabled={added}
-              className={`flex-1 py-3.5 rounded-xl font-semibold transition-all cursor-pointer ${
+              className={`inline-flex h-11 min-w-[180px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg px-5 text-sm font-medium transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] ${
                 added
-                  ? 'bg-green-500/20 text-green-400 border border-green-500/30'
-                  : 'bg-gradient-to-r from-primary-600 to-primary-500 text-white hover:from-primary-500 hover:to-primary-400 shadow-lg shadow-primary-500/25'
+                  ? 'border border-positive/30 bg-positive-soft text-positive'
+                  : 'bg-ink-primary text-bg hover:bg-white'
               }`}
             >
-              {added ? '✓ Added to Cart!' : 'Add to Cart'}
+              {added ? (
+                <>
+                  <Check className="h-4 w-4" strokeWidth={1.75} />
+                  Added to cart
+                </>
+              ) : (
+                'Add to cart'
+              )}
             </button>
-            <Link to="/cart" className="px-6 py-3.5 rounded-xl glass text-surface-200 hover:text-primary-400 font-medium text-center transition-all">
-              View Cart
+            <Link
+              to="/cart"
+              className="inline-flex h-11 items-center justify-center rounded-lg border border-hairline bg-card px-5 text-sm font-medium text-ink-primary transition-colors duration-150 hover:border-hairline-strong hover:bg-raised"
+            >
+              View cart
             </Link>
           </div>
 
-          {/* Badges */}
-          <div className="flex gap-6 pt-5 border-t border-surface-700/50 text-xs text-surface-700">
-            <span>🚚 Free Shipping</span>
-            <span>🛡️ 1 Year Warranty</span>
-            <span>↩️ Easy Returns</span>
-          </div>
+          <ul className="mt-2 grid gap-3 border-t border-hairline pt-6 text-sm text-ink-secondary sm:grid-cols-3">
+            <li className="flex items-center gap-2">
+              <Truck className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.5} />
+              <span>Free shipping</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.5} />
+              <span>1-year warranty</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <RotateCcw className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.5} />
+              <span>Easy returns</span>
+            </li>
+          </ul>
         </div>
       </div>
     </div>

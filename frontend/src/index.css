@@ -1,132 +1,140 @@
-/* Import Google Font: Inter — must precede all other @import statements */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
-
-/* Import Tailwind CSS v4 */
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 
-/* ===== Custom Theme Configuration ===== */
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Custom color palette — rich, modern e-commerce tones */
-  --color-primary-50: #eef2ff;
-  --color-primary-100: #e0e7ff;
-  --color-primary-200: #c7d2fe;
-  --color-primary-300: #a5b4fc;
-  --color-primary-400: #818cf8;
-  --color-primary-500: #6366f1;
-  --color-primary-600: #4f46e5;
-  --color-primary-700: #4338ca;
-  --color-primary-800: #3730a3;
-  --color-primary-900: #312e81;
+  /* Dark graphite neutral ramp */
+  --color-bg-deep: #0f0f10;
+  --color-bg: #141415;
+  --color-card: #19191b;
+  --color-raised: #232325;
+  --color-raised-hover: #2b2b2e;
 
-  --color-accent-400: #f472b6;
-  --color-accent-500: #ec4899;
-  --color-accent-600: #db2777;
+  /* Borders */
+  --color-hairline: rgba(237, 237, 237, 0.08);
+  --color-hairline-strong: rgba(237, 237, 237, 0.16);
 
-  --color-surface-50: #f8fafc;
-  --color-surface-100: #f1f5f9;
-  --color-surface-200: #e2e8f0;
-  --color-surface-700: #334155;
-  --color-surface-800: #1e293b;
-  --color-surface-900: #0f172a;
-  --color-surface-950: #020617;
+  /* Text roles */
+  --color-ink-primary: #ededed;
+  --color-ink-secondary: #a1a1a6;
+  --color-ink-muted: #85858b;
+
+  /* Single restrained accent (studio copper) */
+  --color-accent: #d97742;
+  --color-accent-soft: rgba(217, 119, 66, 0.12);
+
+  /* Semantic colors tuned for graphite */
+  --color-positive: #4cc38a;
+  --color-positive-soft: rgba(76, 195, 138, 0.12);
+  --color-negative: #e5484d;
+  --color-negative-soft: rgba(229, 72, 77, 0.12);
+  --color-warning: #d9a441;
+  --color-warning-soft: rgba(217, 164, 65, 0.12);
+  --color-info: #6b9df2;
+  --color-info-soft: rgba(107, 157, 242, 0.12);
+
+  /* Motion */
+  --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* ===== Base Styles ===== */
 @layer base {
-  * {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-  }
-
   html {
+    background-color: var(--color-bg);
+    color: var(--color-ink-primary);
     scroll-behavior: smooth;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: var(--color-surface-950);
-    color: #e2e8f0;
+    background-color: var(--color-bg);
+    color: var(--color-ink-primary);
     min-height: 100vh;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Custom scrollbar */
+  ::selection {
+    background-color: rgba(237, 237, 237, 0.18);
+    color: var(--color-ink-primary);
+  }
+
+  /* Quiet dark scrollbar */
   ::-webkit-scrollbar {
     width: 8px;
+    height: 8px;
   }
   ::-webkit-scrollbar-track {
-    background: var(--color-surface-900);
+    background: var(--color-bg-deep);
   }
   ::-webkit-scrollbar-thumb {
-    background: var(--color-surface-700);
+    background: var(--color-raised-hover);
     border-radius: 4px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-primary-500);
+    background: var(--color-ink-muted);
+  }
+
+  /* Accessible focus ring inside the palette */
+  :focus-visible {
+    outline: 2px solid rgba(237, 237, 237, 0.4);
+    outline-offset: 2px;
+  }
+
+  /* Styled range slider */
+  input[type="range"].graphite-range {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    background: var(--color-raised-hover);
+    border-radius: 2px;
+    outline: none;
+  }
+  input[type="range"].graphite-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--color-ink-primary);
+    border: 1px solid rgba(20, 20, 21, 0.6);
+    cursor: pointer;
+    transition: transform 150ms var(--ease-ui), background-color 150ms var(--ease-ui);
+  }
+  input[type="range"].graphite-range::-webkit-slider-thumb:hover {
+    transform: scale(1.08);
+    background: #ffffff;
+  }
+  input[type="range"].graphite-range::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--color-ink-primary);
+    border: 1px solid rgba(20, 20, 21, 0.6);
+    cursor: pointer;
   }
 }
 
-/* ===== Utility Classes ===== */
 @layer utilities {
-  /* Glassmorphism effect */
-  .glass {
-    background: rgba(15, 23, 42, 0.6);
-    backdrop-filter: blur(16px);
-    border: 1px solid rgba(99, 102, 241, 0.15);
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 
-  .glass-card {
-    background: rgba(30, 41, 59, 0.5);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(99, 102, 241, 0.1);
+  /* Single subtle entrance animation */
+  .page-enter {
+    animation: page-enter 320ms var(--ease-ui) both;
   }
 
-  /* Gradient text */
-  .gradient-text {
-    background: linear-gradient(135deg, #818cf8, #ec4899);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
-
-  /* Shimmer loading animation */
-  .shimmer {
-    background: linear-gradient(
-      90deg,
-      rgba(30, 41, 59, 0.4) 25%,
-      rgba(51, 65, 85, 0.4) 50%,
-      rgba(30, 41, 59, 0.4) 75%
-    );
-    background-size: 200% 100%;
-    animation: shimmer 1.5s infinite;
-  }
-
-  @keyframes shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
-  }
-
-  /* Float animation for hero */
-  .animate-float {
-    animation: float 6s ease-in-out infinite;
-  }
-
-  @keyframes float {
-    0%, 100% { transform: translateY(0px); }
-    50% { transform: translateY(-20px); }
-  }
-
-  /* Pulse glow effect */
-  .glow-pulse {
-    animation: glow-pulse 2s ease-in-out infinite alternate;
-  }
-
-  @keyframes glow-pulse {
-    from { box-shadow: 0 0 20px rgba(99, 102, 241, 0.2); }
-    to { box-shadow: 0 0 40px rgba(99, 102, 241, 0.4); }
+  @keyframes page-enter {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 }

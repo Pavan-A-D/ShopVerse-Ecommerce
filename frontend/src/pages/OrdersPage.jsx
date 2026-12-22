@@ -1,11 +1,17 @@
-/**
- * Orders Page — dark theme, fetches real orders from backend
- */
-
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { CheckCircle2, Loader2, Package } from 'lucide-react';
 import { fetchOrders, cancelOrderAPI } from '../services/api';
 import Loader from '../components/Loader';
+import { formatINR, getImageUrl } from '../utils/format';
+
+const STATUS_STYLE = {
+  Delivered: 'border-positive/25 bg-positive-soft text-positive',
+  Shipped: 'border-info/25 bg-info-soft text-info',
+  Cancelled: 'border-negative/25 bg-negative-soft text-negative',
+  Pending: 'border-warning/25 bg-warning-soft text-warning',
+  Processing: 'border-warning/25 bg-warning-soft text-warning',
+};
 
 const OrdersPage = () => {
   const location = useLocation();
@@ -28,13 +34,13 @@ const OrdersPage = () => {
       const { data } = await cancelOrderAPI(orderId);
       setOrders((prev) =>
         prev.map((o) => {
-          const orderId_str = (o.id || o._id)?.toString();
-          const dataId_str = (data.id || data._id)?.toString();
-          return orderId_str === dataId_str ? data : o;
+          const oid = (o.id || o._id)?.toString();
+          const did = (data.id || data._id)?.toString();
+          return oid === did ? data : o;
         })
       );
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to cancel order');
+      setError(err.response?.data?.message || 'Failed to cancel order');
     } finally {
       setCancellingId(null);
     }
@@ -43,106 +49,140 @@ const OrdersPage = () => {
   if (loading) return <Loader />;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <h1 className="text-3xl font-bold text-surface-100 mb-8">My Orders</h1>
+    <div className="page-enter mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="mb-8">
+        <h1 className="text-3xl font-medium tracking-[-0.02em] text-ink-primary">
+          Orders
+        </h1>
+        <p className="mt-1 font-mono text-xs tabular-nums text-ink-muted">
+          {orders.length} {orders.length === 1 ? 'order' : 'orders'}
+        </p>
+      </div>
 
       {orderPlaced && (
-        <div className="bg-green-500/10 border border-green-500/30 rounded-2xl p-8 text-center mb-8">
-          <p className="text-5xl mb-3">✅</p>
-          <h2 className="text-xl font-bold text-green-400 mb-1">Order Placed Successfully!</h2>
-          <p className="text-surface-200">Your order has been confirmed and will be shipped soon.</p>
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-positive/25 bg-positive-soft px-4 py-4">
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-positive" strokeWidth={1.5} />
+          <div>
+            <h2 className="text-sm font-medium text-positive">Order confirmed</h2>
+            <p className="mt-0.5 text-sm text-ink-secondary">
+              Your order has been recorded and will be prepared for shipping
+            </p>
+          </div>
         </div>
       )}
 
-      {error && <div className="bg-red-500/10 border border-red-500/30 text-red-400 text-sm p-4 rounded-xl mb-6">{error}</div>}
+      {error && (
+        <div className="mb-6 rounded-xl border border-negative/30 bg-negative-soft px-4 py-3 text-sm text-negative">
+          {error}
+        </div>
+      )}
 
       {orders.length === 0 ? (
-        <div className="glass-card rounded-2xl p-12 text-center">
-          <p className="text-5xl mb-4">📋</p>
-          <h3 className="font-semibold text-surface-200 text-lg mb-2">
-            {orderPlaced ? 'Your order details will appear here soon.' : 'No orders yet'}
-          </h3>
-          <p className="text-surface-700 mb-6">
-            {orderPlaced ? 'Thank you for shopping with us!' : 'Start shopping to see your orders here.'}
+        <div className="rounded-xl border border-hairline bg-card px-6 py-16 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-hairline bg-raised text-ink-muted">
+            <Package className="h-5 w-5" strokeWidth={1.5} />
+          </div>
+          <h2 className="text-base font-medium text-ink-primary">
+            {orderPlaced ? 'Order details will appear shortly' : 'No orders yet'}
+          </h2>
+          <p className="mt-1 text-sm text-ink-muted">
+            {orderPlaced ? 'Refresh this page in a moment to view tracking' : 'Orders placed in checkout will show up here'}
           </p>
-          <Link to="/products" className="inline-block px-6 py-3 bg-gradient-to-r from-primary-600 to-primary-500 text-white rounded-xl font-semibold hover:from-primary-500 hover:to-primary-400 transition-all">
-            Continue Shopping
+          <Link
+            to="/products"
+            className="mt-6 inline-flex h-10 items-center rounded-lg bg-ink-primary px-5 text-sm font-medium text-bg transition-colors duration-150 hover:bg-white active:scale-[0.98]"
+          >
+            Browse products
           </Link>
         </div>
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {orders.map((order) => {
             const orderId = order.id || order._id;
             const canCancel = ['Pending', 'Processing'].includes(order.status);
             const isCancelling = cancellingId === orderId;
+            const badgeClass = STATUS_STYLE[order.status] || STATUS_STYLE.Pending;
 
             return (
-              <div key={orderId} className="glass-card rounded-xl p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-surface-700/50">
-                  <div>
-                    <p className="text-xs text-surface-700">Order ID</p>
-                    <p className="text-sm font-mono text-surface-200">{orderId.toString().slice(-8).toUpperCase()}</p>
+              <article
+                key={orderId}
+                className="overflow-hidden rounded-xl border border-hairline bg-card"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline px-5 py-4">
+                  <div className="flex flex-wrap items-center gap-6">
+                    <div>
+                      <p className="text-xs text-ink-muted">Order ID</p>
+                      <p className="mt-0.5 font-mono text-sm tabular-nums text-ink-primary">
+                        #{orderId.toString().slice(-8).toUpperCase()}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-ink-muted">Date</p>
+                      <p className="mt-0.5 font-mono text-sm tabular-nums text-ink-secondary">
+                        {new Date(order.createdAt).toLocaleDateString('en-IN', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-ink-muted">Total</p>
+                      <p className="mt-0.5 font-mono text-sm font-medium tabular-nums text-ink-primary">
+                        {formatINR(order.totalAmount)}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs text-surface-700">Date</p>
-                    <p className="text-sm text-surface-200">{new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-surface-700">Total</p>
-                    <p className="text-sm font-bold text-surface-100">₹{order.totalAmount.toLocaleString('en-IN')}</p>
-                  </div>
-                  <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                    order.status === 'Delivered' ? 'bg-green-500/15 text-green-400 border border-green-500/30' :
-                    order.status === 'Shipped' ? 'bg-blue-500/15 text-blue-400 border border-blue-500/30' :
-                    order.status === 'Cancelled' ? 'bg-red-500/15 text-red-400 border border-red-500/30' :
-                    'bg-yellow-500/15 text-yellow-400 border border-yellow-500/30'
-                  }`}>
+                  <span
+                    className={`inline-flex rounded-md border px-2.5 py-1 text-xs font-medium ${badgeClass}`}
+                  >
                     {order.status}
                   </span>
                 </div>
-                <div className="space-y-3">
+
+                <div className="space-y-3 px-5 py-4">
                   {order.items.map((item, i) => (
                     <div key={i} className="flex items-center gap-3">
-                      <img src={item.image || item.productId?.image || ''} alt={item.name || item.productId?.name || 'Product'}
-                        className="w-10 h-10 rounded-lg object-cover bg-surface-800" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm text-surface-200 line-clamp-1">{item.name || item.productId?.name}</p>
-                        <p className="text-xs text-surface-700">Qty: {item.quantity}</p>
+                      <img
+                        src={getImageUrl(item.image || item.productId?.image || '')}
+                        alt={item.name || item.productId?.name || 'Product'}
+                        className="h-10 w-10 shrink-0 rounded-lg border border-hairline bg-raised object-cover"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-1 text-sm text-ink-primary">
+                          {item.name || item.productId?.name}
+                        </p>
+                        <p className="font-mono text-xs tabular-nums text-ink-muted">
+                          Qty {item.quantity}
+                        </p>
                       </div>
-                      <span className="text-sm font-medium text-surface-200">
-                        ₹{((item.price || item.productId?.price || 0) * item.quantity).toLocaleString('en-IN')}
+                      <span className="font-mono text-sm tabular-nums text-ink-secondary">
+                        {formatINR((item.price || item.productId?.price || 0) * item.quantity)}
                       </span>
                     </div>
                   ))}
                 </div>
 
-                {/* Cancel Order Button */}
                 {canCancel && (
-                  <div className="mt-4 pt-4 border-t border-surface-700/50 flex justify-end">
+                  <div className="flex justify-end border-t border-hairline px-5 py-3">
                     <button
                       id={`cancel-order-${orderId}`}
                       onClick={() => handleCancelOrder(orderId)}
                       disabled={isCancelling}
-                      className="px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200
-                        bg-red-500/10 text-red-400 border border-red-500/30
-                        hover:bg-red-500 hover:text-white hover:border-red-500
-                        disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-hairline px-3 text-xs font-medium text-ink-secondary transition-colors duration-150 hover:border-negative/40 hover:bg-negative-soft hover:text-negative disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {isCancelling ? (
-                        <span className="flex items-center gap-2">
-                          <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                          </svg>
-                          Cancelling...
-                        </span>
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+                          Cancelling…
+                        </>
                       ) : (
-                        'Cancel Order'
+                        'Cancel order'
                       )}
                     </button>
                   </div>
                 )}
-              </div>
+              </article>
             );
           })}
         </div>

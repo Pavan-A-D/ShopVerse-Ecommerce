@@ -1,7 +1,3 @@
-/**
- * Register Page — dark glassmorphism auth card
- */
-
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -18,9 +14,9 @@ const RegisterPage = () => {
     const e = {};
     if (!form.name.trim()) e.name = 'Name is required';
     if (!form.email.trim()) e.email = 'Email is required';
-    else if (!/\S+@\S+\.\S+/.test(form.email)) e.email = 'Invalid email';
+    else if (!/\S+@\S+\.\S+/.test(form.email)) e.email = 'Enter a valid email';
     if (!form.password) e.password = 'Password is required';
-    else if (form.password.length < 6) e.password = 'Min 6 characters';
+    else if (form.password.length < 6) e.password = 'Minimum 6 characters';
     if (form.password !== form.confirmPassword) e.confirmPassword = 'Passwords do not match';
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -37,49 +33,97 @@ const RegisterPage = () => {
   };
 
   const inputClass = (field) =>
-    `w-full px-4 py-3 rounded-xl bg-surface-900/50 border ${errors[field] ? 'border-red-500' : 'border-surface-700'} text-surface-100 placeholder-surface-700 focus:outline-none focus:border-primary-500 text-sm`;
+    `h-10 w-full rounded-lg border bg-raised px-3 text-sm text-ink-primary transition-colors duration-150 focus:outline-none ${
+      errors[field] ? 'border-negative' : 'border-hairline focus:border-hairline-strong'
+    }`;
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center px-4">
-      <div className="w-full max-w-sm glass-card rounded-2xl p-8">
-        <h1 className="text-2xl font-bold text-surface-100 text-center mb-1">Create Account</h1>
-        <p className="text-surface-700 text-center text-sm mb-6">Join ShopVerse today</p>
+    <div className="page-enter flex min-h-[75vh] items-center justify-center px-4 py-12">
+      <div className="w-full max-w-sm rounded-xl border border-hairline bg-card p-6 sm:p-8">
+        <h1 className="text-2xl font-medium tracking-[-0.02em] text-ink-primary">
+          Create account
+        </h1>
+        <p className="mt-1 text-sm text-ink-muted">
+          Track orders and check out faster
+        </p>
 
-        {error && <div className="bg-red-500/10 border border-red-500/30 text-red-400 text-sm p-3 rounded-xl mb-4">{error}</div>}
+        {error && (
+          <div className="mt-5 rounded-lg border border-negative/30 bg-negative-soft px-3 py-2.5 text-sm text-negative">
+            {error}
+          </div>
+        )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-surface-200 mb-1.5">Full Name</label>
-            <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className={inputClass('name')} />
-            {errors.name && <p className="text-red-400 text-xs mt-1">{errors.name}</p>}
+            <label htmlFor="reg-name" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+              Full name
+            </label>
+            <input
+              id="reg-name"
+              type="text"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className={inputClass('name')}
+            />
+            {errors.name && <p className="mt-1 text-xs text-negative">{errors.name}</p>}
           </div>
+
           <div>
-            <label className="block text-sm font-medium text-surface-200 mb-1.5">Email</label>
-            <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })}
-              className={inputClass('email')} />
-            {errors.email && <p className="text-red-400 text-xs mt-1">{errors.email}</p>}
+            <label htmlFor="reg-email" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+              Email
+            </label>
+            <input
+              id="reg-email"
+              type="email"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              className={inputClass('email')}
+            />
+            {errors.email && <p className="mt-1 text-xs text-negative">{errors.email}</p>}
           </div>
+
           <div>
-            <label className="block text-sm font-medium text-surface-200 mb-1.5">Password</label>
-            <input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })}
-              className={inputClass('password')} />
-            {errors.password && <p className="text-red-400 text-xs mt-1">{errors.password}</p>}
+            <label htmlFor="reg-password" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+              Password
+            </label>
+            <input
+              id="reg-password"
+              type="password"
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              className={inputClass('password')}
+            />
+            {errors.password && <p className="mt-1 text-xs text-negative">{errors.password}</p>}
           </div>
+
           <div>
-            <label className="block text-sm font-medium text-surface-200 mb-1.5">Confirm Password</label>
-            <input type="password" value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
-              className={inputClass('confirmPassword')} />
-            {errors.confirmPassword && <p className="text-red-400 text-xs mt-1">{errors.confirmPassword}</p>}
+            <label htmlFor="reg-confirm" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+              Confirm password
+            </label>
+            <input
+              id="reg-confirm"
+              type="password"
+              value={form.confirmPassword}
+              onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+              className={inputClass('confirmPassword')}
+            />
+            {errors.confirmPassword && <p className="mt-1 text-xs text-negative">{errors.confirmPassword}</p>}
           </div>
-          <button type="submit" disabled={loading}
-            className="w-full py-3 bg-gradient-to-r from-primary-600 to-primary-500 text-white rounded-xl font-semibold hover:from-primary-500 hover:to-primary-400 disabled:opacity-50 cursor-pointer transition-all">
-            {loading ? 'Creating...' : 'Create Account'}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="h-10 w-full cursor-pointer rounded-lg bg-ink-primary px-4 text-sm font-medium text-bg transition-colors duration-150 hover:bg-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {loading ? 'Creating account…' : 'Create account'}
           </button>
         </form>
 
-        <p className="text-center text-sm text-surface-700 mt-5">
-          Already have an account? <Link to="/login" className="text-primary-400 hover:text-primary-300 font-medium">Sign In</Link>
+        <p className="mt-6 text-center text-sm text-ink-muted">
+          Already have an account?{' '}
+          <Link to="/login" className="font-medium text-ink-primary hover:underline">
+            Log in
+          </Link>
         </p>
       </div>
     </div>

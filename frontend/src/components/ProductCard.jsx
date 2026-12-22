@@ -1,66 +1,73 @@
-/**
- * ProductCard — glassmorphism card with hover glow, dark palette
- */
-
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Check, Star } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { formatINR, formatRating, getImageUrl } from '../utils/format';
 
 const ProductCard = ({ product }) => {
   const { addToCart } = useCart();
-  const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:5000';
-  
-  // Construct full image URL if it's a relative path
-  const imageUrl = product.image?.startsWith('http') 
-    ? product.image 
-    : `${BACKEND_URL}${product.image}`;
+  const [added, setAdded] = useState(false);
+  const imageUrl = getImageUrl(product.image);
+
+  const handleAdd = () => {
+    addToCart(product);
+    setAdded(true);
+    setTimeout(() => setAdded(false), 1200);
+  };
 
   return (
-    <div className="glass-card rounded-2xl overflow-hidden group hover:border-primary-500/30 transition-all duration-300 hover:shadow-[0_0_30px_rgba(99,102,241,0.15)]">
-      {/* Image */}
-      <Link to={`/products/${product.id}`} className="block overflow-hidden">
+    <article className="group flex flex-col overflow-hidden rounded-xl border border-hairline bg-card transition-colors duration-150 hover:border-hairline-strong">
+      <Link
+        to={`/products/${product.id}`}
+        className="block aspect-[4/3] overflow-hidden border-b border-hairline bg-raised"
+      >
         <img
           src={imageUrl}
           alt={product.name}
-          className="w-full h-52 object-cover group-hover:scale-110 transition-transform duration-500"
+          className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.02]"
           loading="lazy"
         />
       </Link>
 
-      {/* Info */}
-      <div className="p-5 space-y-3">
-        <span className="inline-block text-xs font-semibold text-primary-400 bg-primary-500/10 px-2.5 py-1 rounded-full">
-          {product.category}
-        </span>
+      <div className="flex flex-1 flex-col gap-3 p-4">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="truncate text-ink-muted">{product.category}</span>
+          <span className="inline-flex shrink-0 items-center gap-1 font-mono tabular-nums text-ink-secondary">
+            <Star className="h-3 w-3 fill-accent text-accent" strokeWidth={1.5} />
+            {formatRating(product.rating)}
+          </span>
+        </div>
 
         <Link to={`/products/${product.id}`}>
-          <h3 className="font-semibold text-surface-100 line-clamp-1 group-hover:text-primary-400 transition-colors">
+          <h3 className="line-clamp-1 text-[15px] font-medium leading-snug text-ink-primary transition-colors duration-150 group-hover:text-white">
             {product.name}
           </h3>
         </Link>
 
-        {/* Rating */}
-        <div className="flex items-center gap-1.5 text-sm">
-          <div className="text-yellow-400">
-            {'★'.repeat(Math.floor(product.rating))}
-            {'☆'.repeat(5 - Math.floor(product.rating))}
-          </div>
-          <span className="text-surface-700 text-xs">({product.rating})</span>
-        </div>
-
-        {/* Price & Button */}
-        <div className="flex items-center justify-between pt-1">
-          <span className="text-xl font-bold text-surface-100">
-            ₹{product.price.toLocaleString('en-IN')}
+        <div className="mt-auto flex items-center justify-between gap-3 border-t border-hairline pt-3">
+          <span className="font-mono text-[15px] font-medium tabular-nums text-ink-primary">
+            {formatINR(product.price)}
           </span>
           <button
-            onClick={() => addToCart(product)}
-            className="px-4 py-2 rounded-lg bg-gradient-to-r from-primary-600 to-primary-500 text-white text-sm font-medium hover:from-primary-500 hover:to-primary-400 transition-all cursor-pointer"
+            onClick={handleAdd}
+            className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] ${
+              added
+                ? 'border-positive/30 bg-positive-soft text-positive'
+                : 'border-hairline bg-raised text-ink-primary hover:border-hairline-strong hover:bg-raised-hover'
+            }`}
           >
-            Add to Cart
+            {added ? (
+              <>
+                <Check className="h-3.5 w-3.5" strokeWidth={1.75} />
+                Added
+              </>
+            ) : (
+              'Add to cart'
+            )}
           </button>
         </div>
       </div>
-    </div>
+    </article>
   );
 };
 

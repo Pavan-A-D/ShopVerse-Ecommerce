@@ -1,12 +1,19 @@
-/**
- * Admin Dashboard — dark theme, product management (add, edit, delete)
- */
-
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Plus, Star, X } from 'lucide-react';
 import { fetchProducts, createProduct, updateProduct, deleteProduct } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
 import Loader from '../components/Loader';
+import { formatINR, formatRating, getImageUrl } from '../utils/format';
+
+const EMPTY_FORM = {
+  name: '',
+  price: '',
+  category: '',
+  rating: '',
+  description: '',
+  image: null,
+};
 
 const AdminDashboard = () => {
   const { user } = useAuth();
@@ -17,19 +24,10 @@ const AdminDashboard = () => {
   const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
-  const [formData, setFormData] = useState({
-    name: '', price: '', category: '', rating: '', description: '', image: null,
-  });
+  const [formData, setFormData] = useState(EMPTY_FORM);
 
-  useEffect(() => { loadProducts(); }, []);
-
-  useEffect(() => {
-    if (user && user.role !== 'admin') navigate('/');
-  }, [user, navigate]);
-
-  const loadProducts = async () => {
+  const loadProducts = useCallback(async () => {
     try {
-      setLoading(true);
       const { data } = await fetchProducts();
       setProducts(data);
     } catch {
@@ -37,15 +35,39 @@ const AdminDashboard = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const handleInputChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
-  const handleImageChange = (e) => setFormData({ ...formData, image: e.target.files[0] });
+  useEffect(() => {
+    let active = true;
+    fetchProducts()
+      .then(({ data }) => {
+        if (active) setProducts(data);
+      })
+      .catch(() => {
+        if (active) setError('Failed to load products');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (user && user.role !== 'admin') navigate('/');
+  }, [user, navigate]);
+
+  const handleInputChange = (e) =>
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  const handleImageChange = (e) =>
+    setFormData({ ...formData, image: e.target.files[0] });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      setError(null); setSuccess(null);
+      setError(null);
+      setSuccess(null);
       const data = new FormData();
       data.append('name', formData.name);
       data.append('price', formData.price);
@@ -56,13 +78,14 @@ const AdminDashboard = () => {
 
       if (editingId) {
         await updateProduct(editingId, data);
-        setSuccess('Product updated successfully!');
+        setSuccess('Product updated');
       } else {
         await createProduct(data);
-        setSuccess('Product added successfully!');
+        setSuccess('Product added');
       }
-      setFormData({ name: '', price: '', category: '', rating: '', description: '', image: null });
-      setShowForm(false); setEditingId(null);
+      setFormData(EMPTY_FORM);
+      setShowForm(false);
+      setEditingId(null);
       loadProducts();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to save product');
@@ -71,19 +94,23 @@ const AdminDashboard = () => {
 
   const handleEdit = (product) => {
     setFormData({
-      name: product.name, price: product.price, category: product.category,
-      rating: product.rating, description: product.description, image: null,
+      name: product.name,
+      price: product.price,
+      category: product.category,
+      rating: product.rating,
+      description: product.description,
+      image: null,
     });
     setEditingId(product.id);
     setShowForm(true);
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this product?')) {
+    if (window.confirm('Delete this product?')) {
       try {
         setError(null);
         await deleteProduct(id);
-        setSuccess('Product deleted successfully!');
+        setSuccess('Product deleted');
         loadProducts();
       } catch (err) {
         setError(err.response?.data?.message || 'Failed to delete product');
@@ -92,84 +119,203 @@ const AdminDashboard = () => {
   };
 
   const handleCancel = () => {
-    setFormData({ name: '', price: '', category: '', rating: '', description: '', image: null });
-    setShowForm(false); setEditingId(null); setError(null);
+    setFormData(EMPTY_FORM);
+    setShowForm(false);
+    setEditingId(null);
+    setError(null);
   };
 
   if (loading) return <Loader />;
 
-  const inputClass = "w-full px-4 py-3 rounded-xl bg-surface-900/50 border border-surface-700 text-surface-100 placeholder-surface-700 focus:outline-none focus:border-primary-500 text-sm";
+  const inputClass =
+    'h-10 w-full rounded-lg border border-hairline bg-raised px-3 text-sm text-ink-primary placeholder-ink-muted transition-colors duration-150 focus:border-hairline-strong focus:outline-none';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <div className="flex items-center justify-between mb-8">
-        <h1 className="text-3xl font-bold gradient-text">Admin Dashboard</h1>
-        <button onClick={() => setShowForm(!showForm)}
-          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary-600 to-primary-500 text-white font-medium hover:from-primary-500 hover:to-primary-400 transition-all cursor-pointer">
-          {showForm ? '✕ Cancel' : '+ Add Product'}
+    <div className="page-enter mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-medium tracking-[-0.02em] text-ink-primary">
+            Catalog
+          </h1>
+          <p className="mt-1 font-mono text-xs tabular-nums text-ink-muted">
+            {products.length} {products.length === 1 ? 'product' : 'products'}
+          </p>
+        </div>
+
+        <button
+          onClick={() => {
+            if (showForm) handleCancel();
+            else setShowForm(true);
+          }}
+          className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors duration-150 active:scale-[0.98] ${
+            showForm
+              ? 'border border-hairline bg-card text-ink-secondary hover:border-hairline-strong hover:text-ink-primary'
+              : 'bg-ink-primary text-bg hover:bg-white'
+          }`}
+        >
+          {showForm ? (
+            <>
+              <X className="h-4 w-4" strokeWidth={1.5} />
+              Cancel
+            </>
+          ) : (
+            <>
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
+              Add product
+            </>
+          )}
         </button>
       </div>
 
-      {error && <div className="mb-5 p-4 bg-red-500/10 border border-red-500/30 text-red-400 rounded-xl">{error}</div>}
-      {success && <div className="mb-5 p-4 bg-green-500/10 border border-green-500/30 text-green-400 rounded-xl">{success}</div>}
+      {error && (
+        <div className="mb-6 rounded-xl border border-negative/30 bg-negative-soft px-4 py-3 text-sm text-negative">
+          {error}
+        </div>
+      )}
+      {success && (
+        <div className="mb-6 rounded-xl border border-positive/25 bg-positive-soft px-4 py-3 text-sm text-positive">
+          {success}
+        </div>
+      )}
 
       {showForm && (
-        <div className="mb-8 glass-card rounded-xl p-6">
-          <h2 className="text-xl font-semibold text-surface-100 mb-5">
-            {editingId ? 'Edit Product' : 'Add New Product'}
+        <section className="mb-8 rounded-xl border border-hairline bg-card p-6">
+          <h2 className="mb-5 text-base font-medium text-ink-primary">
+            {editingId ? 'Edit product' : 'New product'}
           </h2>
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <input type="text" name="name" placeholder="Product Name" value={formData.name}
-              onChange={handleInputChange} required className={inputClass} />
-            <input type="number" name="price" placeholder="Price" value={formData.price}
-              onChange={handleInputChange} required className={inputClass} />
-            <input type="text" name="category" placeholder="Category" value={formData.category}
-              onChange={handleInputChange} required className={inputClass} />
-            <input type="number" name="rating" placeholder="Rating (0-5)" value={formData.rating}
-              onChange={handleInputChange} min="0" max="5" step="0.1" className={inputClass} />
-            <input type="file" name="image" accept="image/*" onChange={handleImageChange}
-              className="px-4 py-3 rounded-xl border border-surface-700 text-surface-200 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary-500/20 file:text-primary-400 file:px-3 file:py-1 file:text-sm file:cursor-pointer" />
-            <textarea name="description" placeholder="Description" value={formData.description}
-              onChange={handleInputChange} rows="3" className={`md:col-span-2 ${inputClass}`} />
-            <div className="md:col-span-2 flex gap-3">
-              <button type="submit" className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary-600 to-primary-500 text-white font-medium hover:from-primary-500 hover:to-primary-400 transition-all cursor-pointer">
-                {editingId ? 'Update Product' : 'Add Product'}
+          <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+              <label htmlFor="p-name" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+                Name
+              </label>
+              <input id="p-name" type="text" name="name" value={formData.name} onChange={handleInputChange} required className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="p-price" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+                Price (INR)
+              </label>
+              <input id="p-price" type="number" name="price" value={formData.price} onChange={handleInputChange} required className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="p-category" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+                Category
+              </label>
+              <input id="p-category" type="text" name="category" value={formData.category} onChange={handleInputChange} required className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="p-rating" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+                Rating (0–5)
+              </label>
+              <input id="p-rating" type="number" name="rating" value={formData.rating} onChange={handleInputChange} min="0" max="5" step="0.1" className={inputClass} />
+            </div>
+            <div className="md:col-span-2">
+              <label htmlFor="p-image" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+                Image
+              </label>
+              <input
+                id="p-image"
+                type="file"
+                name="image"
+                accept="image/*"
+                onChange={handleImageChange}
+                className="w-full rounded-lg border border-hairline bg-raised px-3 py-2 text-sm text-ink-secondary file:mr-3 file:cursor-pointer file:rounded-md file:border file:border-hairline file:bg-card file:px-3 file:py-1 file:text-xs file:font-medium file:text-ink-primary hover:file:bg-raised-hover"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label htmlFor="p-desc" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+                Description
+              </label>
+              <textarea
+                id="p-desc"
+                name="description"
+                value={formData.description}
+                onChange={handleInputChange}
+                rows="3"
+                className="w-full rounded-lg border border-hairline bg-raised px-3 py-2 text-sm text-ink-primary transition-colors duration-150 focus:border-hairline-strong focus:outline-none"
+              />
+            </div>
+            <div className="flex gap-3 pt-1 md:col-span-2">
+              <button
+                type="submit"
+                className="h-10 cursor-pointer rounded-lg bg-ink-primary px-5 text-sm font-medium text-bg transition-colors duration-150 hover:bg-white active:scale-[0.98]"
+              >
+                {editingId ? 'Save changes' : 'Add product'}
               </button>
-              <button type="button" onClick={handleCancel}
-                className="px-5 py-2.5 rounded-xl border border-surface-700 text-surface-200 hover:bg-surface-800 transition-all cursor-pointer">
+              <button
+                type="button"
+                onClick={handleCancel}
+                className="h-10 cursor-pointer rounded-lg border border-hairline px-5 text-sm text-ink-secondary transition-colors duration-150 hover:border-hairline-strong hover:bg-raised hover:text-ink-primary"
+              >
                 Cancel
               </button>
             </div>
           </form>
-        </div>
+        </section>
       )}
 
-      <div className="glass-card rounded-xl overflow-x-auto">
-        <table className="w-full">
-          <thead className="border-b border-surface-700">
-            <tr>
-              <th className="px-6 py-4 text-left text-sm font-semibold text-surface-200">Name</th>
-              <th className="px-6 py-4 text-left text-sm font-semibold text-surface-200">Price</th>
-              <th className="px-6 py-4 text-left text-sm font-semibold text-surface-200">Category</th>
-              <th className="px-6 py-4 text-left text-sm font-semibold text-surface-200">Rating</th>
-              <th className="px-6 py-4 text-left text-sm font-semibold text-surface-200">Actions</th>
+      <div className="overflow-x-auto rounded-xl border border-hairline bg-card">
+        <table className="w-full min-w-[640px] border-collapse">
+          <thead>
+            <tr className="border-b border-hairline text-xs font-medium text-ink-muted">
+              <th className="px-5 py-3 text-left">Product</th>
+              <th className="px-5 py-3 text-left">Category</th>
+              <th className="px-5 py-3 text-right">Price</th>
+              <th className="px-5 py-3 text-right">Rating</th>
+              <th className="px-5 py-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
             {products.length === 0 ? (
-              <tr><td colSpan="5" className="px-6 py-8 text-center text-surface-700">No products found</td></tr>
+              <tr>
+                <td colSpan="5" className="px-5 py-12 text-center text-sm text-ink-muted">
+                  No products found
+                </td>
+              </tr>
             ) : (
               products.map((product) => (
-                <tr key={product.id} className="border-b border-surface-700/50 hover:bg-surface-800/30 transition-colors">
-                  <td className="px-6 py-4 text-sm text-surface-100 font-medium">{product.name}</td>
-                  <td className="px-6 py-4 text-sm text-surface-200">₹{product.price.toLocaleString('en-IN')}</td>
-                  <td className="px-6 py-4 text-sm text-surface-200">{product.category}</td>
-                  <td className="px-6 py-4 text-sm text-surface-200">{product.rating} ⭐</td>
-                  <td className="px-6 py-4 text-sm flex gap-2">
-                    <button onClick={() => handleEdit(product)}
-                      className="px-3 py-1.5 text-primary-400 hover:bg-primary-500/10 rounded-lg cursor-pointer transition-colors">Edit</button>
-                    <button onClick={() => handleDelete(product.id)}
-                      className="px-3 py-1.5 text-red-400 hover:bg-red-500/10 rounded-lg cursor-pointer transition-colors">Delete</button>
+                <tr
+                  key={product.id}
+                  className="border-t border-hairline transition-colors duration-150 first:border-t-0 hover:bg-raised/40"
+                >
+                  <td className="px-5 py-3">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={getImageUrl(product.image)}
+                        alt={product.name}
+                        className="h-9 w-9 shrink-0 rounded-md border border-hairline bg-raised object-cover"
+                      />
+                      <span className="text-sm font-medium text-ink-primary">
+                        {product.name}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="px-5 py-3 text-sm text-ink-secondary">
+                    {product.category}
+                  </td>
+                  <td className="px-5 py-3 text-right font-mono text-sm tabular-nums text-ink-primary">
+                    {formatINR(product.price)}
+                  </td>
+                  <td className="px-5 py-3 text-right">
+                    <span className="inline-flex items-center justify-end gap-1 font-mono text-sm tabular-nums text-ink-secondary">
+                      <Star className="h-3 w-3 fill-accent text-accent" strokeWidth={1.5} />
+                      {formatRating(product.rating)}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3 text-right">
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        onClick={() => handleEdit(product)}
+                        className="h-8 cursor-pointer rounded-md px-2.5 text-sm text-ink-secondary transition-colors duration-150 hover:bg-raised hover:text-ink-primary"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => handleDelete(product.id)}
+                        className="h-8 cursor-pointer rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-150 hover:bg-negative-soft hover:text-negative"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))
