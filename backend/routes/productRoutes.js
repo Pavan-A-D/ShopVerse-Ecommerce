@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const {
   getProducts,
+  getLowStockProducts,
   getProductById,
   createProduct,
   updateProduct,
@@ -17,6 +18,9 @@ router
   .route("/")
   .get(getProducts)
   .post(protect, admin, upload.single("image"), createProduct);
+
+// GET /api/products/low-stock — admin (must be before /:id)
+router.get("/low-stock", protect, admin, getLowStockProducts);
 
 // GET /api/products/:id   — public
 // PUT /api/products/:id   — admin

@@ -13,6 +13,7 @@ const sampleProducts = [
   {
     name: "Wireless Bluetooth Headphones",
     price: 2499,
+    stock: 18,
     image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=400",
     category: "Electronics",
     rating: 4.5,
@@ -22,6 +23,7 @@ const sampleProducts = [
   {
     name: "Smartphone 128GB",
     price: 15999,
+    stock: 4,
     image: "https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=400",
     category: "Electronics",
     rating: 4.3,
@@ -31,6 +33,7 @@ const sampleProducts = [
   {
     name: "Men's Casual T-Shirt",
     price: 599,
+    stock: 35,
     image: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?w=400",
     category: "Clothing",
     rating: 4.0,
@@ -40,6 +43,7 @@ const sampleProducts = [
   {
     name: "Running Shoes",
     price: 3499,
+    stock: 12,
     image: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400",
     category: "Footwear",
     rating: 4.7,
@@ -49,6 +53,7 @@ const sampleProducts = [
   {
     name: "Laptop Backpack",
     price: 1299,
+    stock: 3,
     image: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=400",
     category: "Accessories",
     rating: 4.2,
@@ -58,6 +63,7 @@ const sampleProducts = [
   {
     name: "Stainless Steel Water Bottle",
     price: 499,
+    stock: 40,
     image: "https://images.unsplash.com/photo-1602143407151-7111542de6e8?w=400",
     category: "Home",
     rating: 4.6,
@@ -67,6 +73,7 @@ const sampleProducts = [
   {
     name: "Mechanical Keyboard",
     price: 3999,
+    stock: 0,
     image: "https://images.unsplash.com/photo-1618384887929-16ec33fab9ef?w=400",
     category: "Electronics",
     rating: 4.8,
@@ -76,6 +83,7 @@ const sampleProducts = [
   {
     name: "Denim Jacket",
     price: 1999,
+    stock: 8,
     image: "https://images.unsplash.com/photo-1551537482-f2075a1d41f2?w=400",
     category: "Clothing",
     rating: 4.1,
@@ -85,6 +93,7 @@ const sampleProducts = [
   {
     name: "Yoga Mat",
     price: 899,
+    stock: 22,
     image: "https://images.unsplash.com/photo-1601925260368-ae2f83cf8b7f?w=400",
     category: "Sports",
     rating: 4.4,
@@ -94,6 +103,7 @@ const sampleProducts = [
   {
     name: "Smart Watch",
     price: 4999,
+    stock: 5,
     image: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=400",
     category: "Electronics",
     rating: 4.3,

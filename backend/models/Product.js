@@ -31,6 +31,17 @@ const productSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
+    stock: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: [0, "Stock cannot be negative"],
+      validate: { validator: Number.isInteger, message: "Stock must be a whole number" },
+    },
+    lowStockThreshold: {
+      type: Number,
+      default: 5, min: 0
+    },
   },
   {
     timestamps: true,

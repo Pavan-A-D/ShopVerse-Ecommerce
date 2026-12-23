@@ -1,5 +1,13 @@
 const Product = require("../models/Product");
 
+const parseNonNegativeInt = (value, label) => {
+  const num = Number(value);
+  if (!Number.isInteger(num) || num < 0) {
+    throw new Error(`${label} must be a valid number`);
+  }
+  return num;
+};
+
 // @desc    Get all products
 // @route   GET /api/products
 // @access  Public
@@ -32,6 +40,20 @@ const getProducts = async (req, res) => {
   }
 };
 
+// @desc    Get low-stock products (stock <= lowStockThreshold)
+// @route   GET /api/products/low-stock
+// @access  Admin
+const getLowStockProducts = async (req, res) => {
+  try {
+    const products = await Product.find({
+      $expr: { $lte: ["$stock", "$lowStockThreshold"] },
+    }).sort({ stock: 1 });
+    res.json(products);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 // @desc    Get single product by ID
 // @route   GET /api/products/:id
 // @access  Public
@@ -52,7 +74,22 @@ const getProductById = async (req, res) => {
 // @access  Admin
 const createProduct = async (req, res) => {
   try {
-    const { name, price, category, rating, description } = req.body;
+
+    let parsedStock = 0;
+    let parsedThreshold = 5;
+    try {
+      if (stock !== undefined && stock !== "") {
+        parsedStock = parseNonNegativeInt(stock, "Stock");
+      }
+      if (lowStockThreshold !== undefined && lowStockThreshold !== "") {
+        parsedThreshold = parseNonNegativeInt(
+          lowStockThreshold,
+          "Low stock threshold"
+        );
+      }
+    } catch (validationError) {
+      return res.status(400).json({ message: validationError.message });
+    }
 
     // If image was uploaded via multer, use the file path
     let image = req.body.image || "";
@@ -67,6 +104,8 @@ const createProduct = async (req, res) => {
       category,
       rating: rating || 0,
       description,
+      stock: parsedStock,
+      lowStockThreshold: parsedThreshold,
     });
 
     res.status(201).json(product);
@@ -85,14 +124,37 @@ const updateProduct = async (req, res) => {
       return res.status(404).json({ message: "Product not found" });
     }
 
+    const updates = { ...req.body };
+    try {
+      if (updates.stock !== undefined && updates.stock !== "") {
+        updates.stock = parseNonNegativeInt(updates.stock, "Stock");
+      } else {
+        delete updates.stock;
+      }
+
+      if (
+        updates.lowStockThreshold !== undefined &&
+        updates.lowStockThreshold !== ""
+      ) {
+        updates.lowStockThreshold = parseNonNegativeInt(
+          updates.lowStockThreshold,
+          "Low stock threshold"
+        );
+      } else {
+        delete updates.lowStockThreshold;
+      }
+    } catch (validationError) {
+      return res.status(400).json({ message: validationError.message });
+    }
+
     // If a new image was uploaded
     if (req.file) {
-      req.body.image = `/uploads/${req.file.filename}`;
+      updates.image = `/uploads/${req.file.filename}`;
     }
 
     const updatedProduct = await Product.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      updates,
       { new: true, runValidators: true }
     );
 
@@ -121,6 +183,7 @@ const deleteProduct = async (req, res) => {
 
 module.exports = {
   getProducts,
+  getLowStockProducts,
   getProductById,
   createProduct,
   updateProduct,

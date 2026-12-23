@@ -1,15 +1,61 @@
 const Order = require("../models/Order");
 const Cart = require("../models/Cart");
+const Product = require("../models/Product");
+
+const restoreStock = async (items) => {
+  await Promise.all(
+    items.map(({ productId, quantity }) =>
+      Product.findByIdAndUpdate(productId, { $inc: { stock: quantity } })
+    )
+  );
+};
 
 // @desc    Create a new order
 // @route   POST /api/orders
 // @access  Private
 const createOrder = async (req, res) => {
+  const decremented = [];
+
   try {
     const { items, totalAmount, address } = req.body;
 
-    if (!items || items.length === 0) {
+    if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: "No order items provided" });
+    }
+
+    // Atomically validate and reserve stock for every item
+    for (const item of items) {
+      const quantity = Number(item.quantity);
+      if (!item.productId || !Number.isInteger(quantity) || quantity < 1) {
+        await restoreStock(decremented);
+        return res
+          .status(400)
+          .json({ message: "Each order item must have a valid product and quantity" });
+      }
+
+      const updated = await Product.findOneAndUpdate(
+        { _id: item.productId, stock: { $gte: quantity } },
+        { $inc: { stock: -quantity } },
+        { new: true }
+      );
+
+      if (!updated) {
+        await restoreStock(decremented);
+        const existing = await Product.findById(item.productId).select("name stock");
+
+        if (!existing) {
+          return res.status(404).json({ message: "Product not found" });
+        }
+
+        const msg =
+          existing.stock <= 0
+            ? `${existing.name} is out of stock`
+            : `Only ${existing.stock} left in stock for ${existing.name}`;
+
+        return res.status(400).json({ message: msg });
+      }
+
+      decremented.push({ productId: item.productId, quantity });
     }
 
     const order = await Order.create({
@@ -25,6 +71,10 @@ const createOrder = async (req, res) => {
 
     res.status(201).json(order);
   } catch (error) {
+    // Roll back reserved stock if order creation fails
+    if (decremented.length > 0) {
+      await restoreStock(decremented).catch(() => {});
+    }
     res.status(500).json({ message: error.message });
   }
 };
@@ -49,26 +99,38 @@ const getOrders = async (req, res) => {
 // @access  Private
 const cancelOrder = async (req, res) => {
   try {
-    const order = await Order.findById(req.params.id);
+    // Atomically flip status so concurrent cancel requests cannot double-restore stock
+    const cancelledOrder = await Order.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        userId: req.user._id,
+        status: { $in: ["Pending", "Processing"] },
+      },
+      { $set: { status: "Cancelled" } },
+      { new: true }
+    );
 
-    if (!order) {
-      return res.status(404).json({ message: "Order not found" });
+    if (!cancelledOrder) {
+      const existing = await Order.findById(req.params.id);
+
+      if (!existing) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+
+      if (existing.userId.toString() !== req.user._id.toString()) {
+        return res
+          .status(403)
+          .json({ message: "Not authorized to cancel this order" });
+      }
+
+      return res
+        .status(400)
+        .json({ message: `Cannot cancel order with status "${existing.status}"` });
     }
 
-    // Ensure the user owns this order
-    if (order.userId.toString() !== req.user._id.toString()) {
-      return res.status(403).json({ message: "Not authorized to cancel this order" });
-    }
+    await restoreStock(cancelledOrder.items);
 
-    // Only allow cancellation if order is Pending or Processing
-    if (!["Pending", "Processing"].includes(order.status)) {
-      return res.status(400).json({ message: `Cannot cancel order with status "${order.status}"` });
-    }
-
-    order.status = "Cancelled";
-    await order.save();
-
-    res.json(order);
+    res.json(cancelledOrder);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
