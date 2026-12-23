@@ -1,4 +1,7 @@
 const Cart = require("../models/Cart");
+const Product = require("../models/Product");
+
+const PRODUCT_FIELDS = "name price image category stock lowStockThreshold";
 
 // @desc    Get user's cart items
 // @route   GET /api/cart
@@ -7,7 +10,7 @@ const getCart = async (req, res) => {
   try {
     const cartItems = await Cart.find({ userId: req.user._id }).populate(
       "productId",
-      "name price image category"
+      PRODUCT_FIELDS
     );
     res.json(cartItems);
   } catch (error) {
@@ -22,34 +25,57 @@ const addToCart = async (req, res) => {
   try {
     const { productId, quantity } = req.body;
 
-    // Check if item already in cart
+    if (!productId) {
+      return res.status(400).json({ message: "Product ID is required" });
+    }
+
+    const product = await Product.findById(productId).select("name stock");
+    if (!product) {
+      return res.status(404).json({ message: "Product not found" });
+    }
+
+    if (product.stock <= 0) {
+      return res.status(400).json({ message: `${product.name} is out of stock` });
+    }
+
     const existingItem = await Cart.findOne({
       userId: req.user._id,
       productId,
     });
 
+    let targetQuantity;
+    if (quantity !== undefined) {
+      const parsed = Number(quantity);
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        return res
+          .status(400)
+          .json({ message: "Quantity must be a positive whole number" });
+      }
+      targetQuantity = parsed;
+    } else {
+      targetQuantity = existingItem ? existingItem.quantity + 1 : 1;
+    }
+
+    if (targetQuantity > product.stock) {
+      return res
+        .status(400)
+        .json({ message: `Only ${product.stock} left in stock for ${product.name}` });
+    }
+
     if (existingItem) {
-      // Update quantity
-      existingItem.quantity = quantity || existingItem.quantity + 1;
+      existingItem.quantity = targetQuantity;
       await existingItem.save();
-      const populated = await existingItem.populate(
-        "productId",
-        "name price image category"
-      );
+      const populated = await existingItem.populate("productId", PRODUCT_FIELDS);
       return res.json(populated);
     }
 
-    // Create new cart item
     const cartItem = await Cart.create({
       userId: req.user._id,
       productId,
-      quantity: quantity || 1,
+      quantity: targetQuantity,
     });
 
-    const populated = await cartItem.populate(
-      "productId",
-      "name price image category"
-    );
+    const populated = await cartItem.populate("productId", PRODUCT_FIELDS);
     res.status(201).json(populated);
   } catch (error) {
     res.status(500).json({ message: error.message });

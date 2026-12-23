@@ -1,3 +1,4 @@
+const mongoose = require("mongoose");
 const Order = require("../models/Order");
 const Cart = require("../models/Cart");
 const Product = require("../models/Product");
@@ -17,16 +18,24 @@ const createOrder = async (req, res) => {
   const decremented = [];
 
   try {
-    const { items, totalAmount, address } = req.body;
+    const { items, address } = req.body;
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: "No order items provided" });
     }
 
-    // Atomically validate and reserve stock for every item
+    const orderItems = [];
+    let computedTotal = 0;
+
+    // Atomically validate and reserve stock for every item; price comes from DB
     for (const item of items) {
-      const quantity = Number(item.quantity);
-      if (!item.productId || !Number.isInteger(quantity) || quantity < 1) {
+      const quantity = Number(item?.quantity);
+      if (
+        !item?.productId ||
+        !mongoose.Types.ObjectId.isValid(item.productId) ||
+        !Number.isInteger(quantity) ||
+        quantity < 1
+      ) {
         await restoreStock(decremented);
         return res
           .status(400)
@@ -55,13 +64,21 @@ const createOrder = async (req, res) => {
         return res.status(400).json({ message: msg });
       }
 
-      decremented.push({ productId: item.productId, quantity });
+      decremented.push({ productId: updated._id, quantity });
+      orderItems.push({
+        productId: updated._id,
+        name: updated.name,
+        price: updated.price,
+        quantity,
+        image: updated.image,
+      });
+      computedTotal += updated.price * quantity;
     }
 
     const order = await Order.create({
       userId: req.user._id,
-      items,
-      totalAmount,
+      items: orderItems,
+      totalAmount: computedTotal,
       address,
       status: "Pending",
     });
@@ -75,7 +92,8 @@ const createOrder = async (req, res) => {
     if (decremented.length > 0) {
       await restoreStock(decremented).catch(() => {});
     }
-    res.status(500).json({ message: error.message });
+    const status = error.name === "ValidationError" ? 400 : 500;
+    res.status(status).json({ message: error.message });
   }
 };
 

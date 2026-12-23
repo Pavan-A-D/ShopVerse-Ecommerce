@@ -1,5 +1,18 @@
 const Product = require("../models/Product");
 
+const ALLOWED_UPDATE_FIELDS = [
+  "name",
+  "price",
+  "category",
+  "rating",
+  "description",
+  "image",
+  "stock",
+  "lowStockThreshold",
+];
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const parseNonNegativeInt = (value, label) => {
   const num = Number(value);
   if (!Number.isInteger(num) || num < 0) {
@@ -16,14 +29,14 @@ const getProducts = async (req, res) => {
     const { category, search, sort } = req.query;
     let query = {};
 
-    // Filter by category
-    if (category) {
-      query.category = { $regex: category, $options: "i" };
+    // Filter by category (escaped string match)
+    if (typeof category === "string" && category.trim()) {
+      query.category = { $regex: escapeRegex(category.trim()), $options: "i" };
     }
 
-    // Search by name
-    if (search) {
-      query.name = { $regex: search, $options: "i" };
+    // Search by name (escaped string match)
+    if (typeof search === "string" && search.trim()) {
+      query.name = { $regex: escapeRegex(search.trim()), $options: "i" };
     }
 
     // Sort options
@@ -124,7 +137,14 @@ const updateProduct = async (req, res) => {
       return res.status(404).json({ message: "Product not found" });
     }
 
-    const updates = { ...req.body };
+    // Whitelist allowed fields to prevent mass assignment
+    const updates = {};
+    for (const field of ALLOWED_UPDATE_FIELDS) {
+      if (req.body[field] !== undefined) {
+        updates[field] = req.body[field];
+      }
+    }
+
     try {
       if (updates.stock !== undefined && updates.stock !== "") {
         updates.stock = parseNonNegativeInt(updates.stock, "Stock");
