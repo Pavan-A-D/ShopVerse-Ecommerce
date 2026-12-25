@@ -24,27 +24,36 @@ const createOrder = async (req, res) => {
       return res.status(400).json({ message: "No order items provided" });
     }
 
-    const orderItems = [];
-    let computedTotal = 0;
-
-    // Atomically validate and reserve stock for every item; price comes from DB
+    // Validate, merge duplicate productIds, and sort deterministically to prevent mutual rollbacks
+    const mergedMap = new Map();
     for (const item of items) {
       const quantity = Number(item?.quantity);
+      const id = item?.productId?.toString();
       if (
-        !item?.productId ||
-        !mongoose.Types.ObjectId.isValid(item.productId) ||
+        !id ||
+        !mongoose.Types.ObjectId.isValid(id) ||
         !Number.isInteger(quantity) ||
         quantity < 1
       ) {
-        await restoreStock(decremented);
         return res
           .status(400)
           .json({ message: "Each order item must have a valid product and quantity" });
       }
+      mergedMap.set(id, (mergedMap.get(id) || 0) + quantity);
+    }
 
+    const normalizedItems = Array.from(mergedMap.entries())
+      .sort(([idA], [idB]) => idA.localeCompare(idB))
+      .map(([productId, quantity]) => ({ productId, quantity }));
+
+    const orderItems = [];
+    let computedTotal = 0;
+
+    // Atomically validate and reserve stock for every item; price comes from DB
+    for (const item of normalizedItems) {
       const updated = await Product.findOneAndUpdate(
-        { _id: item.productId, stock: { $gte: quantity } },
-        { $inc: { stock: -quantity } },
+        { _id: item.productId, stock: { $gte: item.quantity } },
+        { $inc: { stock: -item.quantity } },
         { new: true }
       );
 
@@ -61,18 +70,18 @@ const createOrder = async (req, res) => {
             ? `${existing.name} is out of stock`
             : `Only ${existing.stock} left in stock for ${existing.name}`;
 
-        return res.status(400).json({ message: msg });
+        return res.status(409).json({ message: msg });
       }
 
-      decremented.push({ productId: updated._id, quantity });
+      decremented.push({ productId: updated._id, quantity: item.quantity });
       orderItems.push({
         productId: updated._id,
         name: updated.name,
         price: updated.price,
-        quantity,
+        quantity: item.quantity,
         image: updated.image,
       });
-      computedTotal += updated.price * quantity;
+      computedTotal += updated.price * item.quantity;
     }
 
     const order = await Order.create({
@@ -142,7 +151,7 @@ const cancelOrder = async (req, res) => {
       }
 
       return res
-        .status(400)
+        .status(409)
         .json({ message: `Cannot cancel order with status "${existing.status}"` });
     }
 
