@@ -15,6 +15,7 @@ API.interceptors.request.use((config) => {
 
 // --- Product APIs ---
 export const fetchProducts = () => API.get('/products');
+export const fetchLowStockProducts = () => API.get('/products/low-stock');
 export const fetchProductById = (id) => API.get(`/products/${id}`);
 export const createProduct = (formData) => API.post('/products', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
 export const updateProduct = (id, formData) => API.put(`/products/${id}`, formData, { headers: { 'Content-Type': 'multipart/form-data' } });

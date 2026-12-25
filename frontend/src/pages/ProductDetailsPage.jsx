@@ -16,7 +16,7 @@ import { formatINR, formatRating, getImageUrl } from '../utils/format';
 
 const ProductDetailsPage = () => {
   const { id } = useParams();
-  const { addToCart } = useCart();
+  const { cartItems, addToCart } = useCart();
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
   const [added, setAdded] = useState(false);
@@ -27,12 +27,6 @@ const ProductDetailsPage = () => {
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [id]);
-
-  const handleAdd = () => {
-    addToCart(product);
-    setAdded(true);
-    setTimeout(() => setAdded(false), 1800);
-  };
 
   if (loading) return <Loader />;
   if (!product) {
@@ -52,6 +46,20 @@ const ProductDetailsPage = () => {
 
   const imageUrl = getImageUrl(product.image);
   const filledStars = Math.round(Number(product.rating) || 0);
+  const stock = Number(product.stock ?? 0);
+  const threshold = Number(product.lowStockThreshold ?? 5);
+  const cartQty = cartItems.find((item) => item.id === product.id)?.quantity || 0;
+  const outOfStock = stock <= 0;
+  const lowStock = !outOfStock && stock <= threshold;
+  const atMax = !outOfStock && cartQty >= stock;
+  const disabled = outOfStock || atMax;
+
+  const handleAdd = () => {
+    if (disabled) return;
+    addToCart(product);
+    setAdded(true);
+    setTimeout(() => setAdded(false), 1800);
+  };
 
   return (
     <div className="page-enter mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -77,7 +85,7 @@ const ProductDetailsPage = () => {
           <img
             src={imageUrl}
             alt={product.name}
-            className="h-full w-full object-cover"
+            className={`h-full w-full object-cover ${outOfStock ? 'opacity-65' : ''}`}
           />
         </div>
 
@@ -98,9 +106,7 @@ const ProductDetailsPage = () => {
                 <Star
                   key={n}
                   className={`h-4 w-4 ${
-                    n <= filledStars
-                      ? 'fill-accent text-accent'
-                      : 'text-raised-hover'
+                    n <= filledStars ? 'fill-accent text-accent' : 'text-raised-hover'
                   }`}
                   strokeWidth={1.5}
                 />
@@ -115,25 +121,48 @@ const ProductDetailsPage = () => {
             {product.description}
           </p>
 
-          <p className="font-mono text-3xl font-medium tabular-nums text-ink-primary">
-            {formatINR(product.price)}
-          </p>
+          <div className="flex flex-wrap items-baseline gap-4">
+            <p className="font-mono text-3xl font-medium tabular-nums text-ink-primary">
+              {formatINR(product.price)}
+            </p>
+            {outOfStock ? (
+              <span className="inline-flex rounded-md border border-negative/25 bg-negative-soft px-2.5 py-0.5 text-xs font-medium text-negative">
+                Out of stock
+              </span>
+            ) : lowStock ? (
+              <span className="inline-flex rounded-md border border-warning/25 bg-warning-soft px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums text-warning">
+                Only {stock} left
+              </span>
+            ) : (
+              <span className="font-mono text-xs tabular-nums text-ink-muted">
+                {stock} in stock
+              </span>
+            )}
+          </div>
 
           <div className="flex flex-wrap gap-3 pt-2">
             <button
               onClick={handleAdd}
-              disabled={added}
-              className={`inline-flex h-11 min-w-[180px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg px-5 text-sm font-medium transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] ${
-                added
-                  ? 'border border-positive/30 bg-positive-soft text-positive'
-                  : 'bg-ink-primary text-bg hover:bg-white'
+              disabled={disabled || added}
+              className={`inline-flex h-11 min-w-[180px] flex-1 items-center justify-center gap-2 rounded-lg px-5 text-sm font-medium transition-[background-color,border-color,color,transform] duration-150 ${
+                outOfStock
+                  ? 'cursor-not-allowed border border-hairline bg-card text-ink-muted'
+                  : added
+                    ? 'cursor-pointer border border-positive/30 bg-positive-soft text-positive'
+                    : atMax
+                      ? 'cursor-not-allowed border border-hairline bg-raised text-ink-muted'
+                      : 'cursor-pointer bg-ink-primary text-bg hover:bg-white active:scale-[0.98]'
               }`}
             >
-              {added ? (
+              {outOfStock ? (
+                'Out of stock'
+              ) : added ? (
                 <>
                   <Check className="h-4 w-4" strokeWidth={1.75} />
                   Added to cart
                 </>
+              ) : atMax ? (
+                'Max quantity in cart'
               ) : (
                 'Add to cart'
               )}

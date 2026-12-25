@@ -1,7 +1,13 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Star, X } from 'lucide-react';
-import { fetchProducts, createProduct, updateProduct, deleteProduct } from '../services/api';
+import { AlertTriangle, Plus, Star, X } from 'lucide-react';
+import {
+  fetchProducts,
+  fetchLowStockProducts,
+  createProduct,
+  updateProduct,
+  deleteProduct,
+} from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import Loader from '../components/Loader';
 import { formatINR, formatRating, getImageUrl } from '../utils/format';
@@ -11,6 +17,8 @@ const EMPTY_FORM = {
   price: '',
   category: '',
   rating: '',
+  stock: '0',
+  lowStockThreshold: '5',
   description: '',
   image: null,
 };
@@ -19,6 +27,8 @@ const AdminDashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [products, setProducts] = useState([]);
+  const [lowStockItems, setLowStockItems] = useState([]);
+  const [stockFilter, setStockFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -28,8 +38,12 @@ const AdminDashboard = () => {
 
   const loadProducts = useCallback(async () => {
     try {
-      const { data } = await fetchProducts();
-      setProducts(data);
+      const [allRes, lowRes] = await Promise.all([
+        fetchProducts(),
+        fetchLowStockProducts(),
+      ]);
+      setProducts(allRes.data);
+      setLowStockItems(lowRes.data);
     } catch {
       setError('Failed to load products');
     } finally {
@@ -39,9 +53,11 @@ const AdminDashboard = () => {
 
   useEffect(() => {
     let active = true;
-    fetchProducts()
-      .then(({ data }) => {
-        if (active) setProducts(data);
+    Promise.all([fetchProducts(), fetchLowStockProducts()])
+      .then(([allRes, lowRes]) => {
+        if (!active) return;
+        setProducts(allRes.data);
+        setLowStockItems(lowRes.data);
       })
       .catch(() => {
         if (active) setError('Failed to load products');
@@ -58,6 +74,25 @@ const AdminDashboard = () => {
     if (user && user.role !== 'admin') navigate('/');
   }, [user, navigate]);
 
+  const filteredProducts = useMemo(() => {
+    if (stockFilter === 'out') {
+      return products.filter((p) => Number(p.stock ?? 0) <= 0);
+    }
+    if (stockFilter === 'low') {
+      return products.filter((p) => {
+        const stock = Number(p.stock ?? 0);
+        const threshold = Number(p.lowStockThreshold ?? 5);
+        return stock <= threshold;
+      });
+    }
+    return products;
+  }, [products, stockFilter]);
+
+  const outCount = useMemo(
+    () => products.filter((p) => Number(p.stock ?? 0) <= 0).length,
+    [products]
+  );
+
   const handleInputChange = (e) =>
     setFormData({ ...formData, [e.target.name]: e.target.value });
   const handleImageChange = (e) =>
@@ -73,6 +108,8 @@ const AdminDashboard = () => {
       data.append('price', formData.price);
       data.append('category', formData.category);
       data.append('rating', formData.rating);
+      data.append('stock', formData.stock);
+      data.append('lowStockThreshold', formData.lowStockThreshold);
       data.append('description', formData.description);
       if (formData.image) data.append('image', formData.image);
 
@@ -98,6 +135,8 @@ const AdminDashboard = () => {
       price: product.price,
       category: product.category,
       rating: product.rating,
+      stock: String(product.stock ?? 0),
+      lowStockThreshold: String(product.lowStockThreshold ?? 5),
       description: product.description,
       image: null,
     });
@@ -167,6 +206,36 @@ const AdminDashboard = () => {
         </button>
       </div>
 
+      {/* Low-stock alert strip */}
+      {lowStockItems.length > 0 && (
+        <section className="mb-6 rounded-xl border border-warning/25 bg-warning-soft px-4 py-3.5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" strokeWidth={1.5} />
+              <div>
+                <p className="text-sm font-medium text-ink-primary">
+                  {lowStockItems.length}{' '}
+                  {lowStockItems.length === 1 ? 'product needs' : 'products need'} restocking
+                </p>
+                <p className="mt-1 text-xs text-ink-secondary">
+                  {lowStockItems
+                    .slice(0, 5)
+                    .map((item) => `${item.name} (${item.stock})`)
+                    .join(' · ')}
+                  {lowStockItems.length > 5 ? ` · +${lowStockItems.length - 5} more` : ''}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => setStockFilter(stockFilter === 'low' ? 'all' : 'low')}
+              className="h-8 cursor-pointer rounded-lg border border-warning/30 bg-card px-3 text-xs font-medium text-ink-primary transition-colors duration-150 hover:bg-raised"
+            >
+              {stockFilter === 'low' ? 'Show all' : 'Filter low stock'}
+            </button>
+          </div>
+        </section>
+      )}
+
       {error && (
         <div className="mb-6 rounded-xl border border-negative/30 bg-negative-soft px-4 py-3 text-sm text-negative">
           {error}
@@ -194,7 +263,7 @@ const AdminDashboard = () => {
               <label htmlFor="p-price" className="mb-1.5 block text-xs font-medium text-ink-secondary">
                 Price (INR)
               </label>
-              <input id="p-price" type="number" name="price" value={formData.price} onChange={handleInputChange} required className={inputClass} />
+              <input id="p-price" type="number" name="price" min="0" value={formData.price} onChange={handleInputChange} required className={inputClass} />
             </div>
             <div>
               <label htmlFor="p-category" className="mb-1.5 block text-xs font-medium text-ink-secondary">
@@ -207,6 +276,18 @@ const AdminDashboard = () => {
                 Rating (0–5)
               </label>
               <input id="p-rating" type="number" name="rating" value={formData.rating} onChange={handleInputChange} min="0" max="5" step="0.1" className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="p-stock" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+                Stock
+              </label>
+              <input id="p-stock" type="number" name="stock" min="0" step="1" value={formData.stock} onChange={handleInputChange} required className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="p-threshold" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+                Low-stock warning threshold
+              </label>
+              <input id="p-threshold" type="number" name="lowStockThreshold" min="0" step="1" value={formData.lowStockThreshold} onChange={handleInputChange} className={inputClass} />
             </div>
             <div className="md:col-span-2">
               <label htmlFor="p-image" className="mb-1.5 block text-xs font-medium text-ink-secondary">
@@ -253,72 +334,129 @@ const AdminDashboard = () => {
         </section>
       )}
 
+      {/* Filter tabs */}
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        {[
+          { id: 'all', label: 'All', count: products.length },
+          { id: 'low', label: 'Low stock', count: lowStockItems.length },
+          { id: 'out', label: 'Out of stock', count: outCount },
+        ].map((tab) => {
+          const active = stockFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setStockFilter(tab.id)}
+              className={`inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors duration-150 ${
+                active
+                  ? 'border-hairline-strong bg-raised text-ink-primary'
+                  : 'border-hairline bg-card text-ink-secondary hover:bg-raised/60 hover:text-ink-primary'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span className="font-mono tabular-nums text-ink-muted">{tab.count}</span>
+            </button>
+          );
+        })}
+      </div>
+
       <div className="overflow-x-auto rounded-xl border border-hairline bg-card">
-        <table className="w-full min-w-[640px] border-collapse">
+        <table className="w-full min-w-[760px] border-collapse">
           <thead>
             <tr className="border-b border-hairline text-xs font-medium text-ink-muted">
               <th className="px-5 py-3 text-left">Product</th>
               <th className="px-5 py-3 text-left">Category</th>
               <th className="px-5 py-3 text-right">Price</th>
+              <th className="px-5 py-3 text-right">Stock</th>
               <th className="px-5 py-3 text-right">Rating</th>
               <th className="px-5 py-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
-            {products.length === 0 ? (
+            {filteredProducts.length === 0 ? (
               <tr>
-                <td colSpan="5" className="px-5 py-12 text-center text-sm text-ink-muted">
-                  No products found
+                <td colSpan="6" className="px-5 py-12 text-center text-sm text-ink-muted">
+                  No products match this filter
                 </td>
               </tr>
             ) : (
-              products.map((product) => (
-                <tr
-                  key={product.id}
-                  className="border-t border-hairline transition-colors duration-150 first:border-t-0 hover:bg-raised/40"
-                >
-                  <td className="px-5 py-3">
-                    <div className="flex items-center gap-3">
-                      <img
-                        src={getImageUrl(product.image)}
-                        alt={product.name}
-                        className="h-9 w-9 shrink-0 rounded-md border border-hairline bg-raised object-cover"
-                      />
-                      <span className="text-sm font-medium text-ink-primary">
-                        {product.name}
+              filteredProducts.map((product) => {
+                const stock = Number(product.stock ?? 0);
+                const threshold = Number(product.lowStockThreshold ?? 5);
+                const isOut = stock <= 0;
+                const isLow = !isOut && stock <= threshold;
+
+                return (
+                  <tr
+                    key={product.id}
+                    className="border-t border-hairline transition-colors duration-150 first:border-t-0 hover:bg-raised/40"
+                  >
+                    <td className="px-5 py-3">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={getImageUrl(product.image)}
+                          alt={product.name}
+                          className="h-9 w-9 shrink-0 rounded-md border border-hairline bg-raised object-cover"
+                        />
+                        <span className="text-sm font-medium text-ink-primary">
+                          {product.name}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-5 py-3 text-sm text-ink-secondary">
+                      {product.category}
+                    </td>
+                    <td className="px-5 py-3 text-right font-mono text-sm tabular-nums text-ink-primary">
+                      {formatINR(product.price)}
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <span className="inline-flex items-center justify-end gap-2">
+                        {isOut ? (
+                          <span className="rounded-md border border-negative/25 bg-negative-soft px-2 py-0.5 text-[11px] font-medium text-negative">
+                            Out
+                          </span>
+                        ) : isLow ? (
+                          <span className="rounded-md border border-warning/25 bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning">
+                            Low
+                          </span>
+                        ) : null}
+                        <span
+                          className={`font-mono text-sm tabular-nums ${
+                            isOut
+                              ? 'text-negative'
+                              : isLow
+                                ? 'text-warning'
+                                : 'text-ink-primary'
+                          }`}
+                        >
+                          {stock}
+                        </span>
                       </span>
-                    </div>
-                  </td>
-                  <td className="px-5 py-3 text-sm text-ink-secondary">
-                    {product.category}
-                  </td>
-                  <td className="px-5 py-3 text-right font-mono text-sm tabular-nums text-ink-primary">
-                    {formatINR(product.price)}
-                  </td>
-                  <td className="px-5 py-3 text-right">
-                    <span className="inline-flex items-center justify-end gap-1 font-mono text-sm tabular-nums text-ink-secondary">
-                      <Star className="h-3 w-3 fill-accent text-accent" strokeWidth={1.5} />
-                      {formatRating(product.rating)}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3 text-right">
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        onClick={() => handleEdit(product)}
-                        className="h-8 cursor-pointer rounded-md px-2.5 text-sm text-ink-secondary transition-colors duration-150 hover:bg-raised hover:text-ink-primary"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleDelete(product.id)}
-                        className="h-8 cursor-pointer rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-150 hover:bg-negative-soft hover:text-negative"
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <span className="inline-flex items-center justify-end gap-1 font-mono text-sm tabular-nums text-ink-secondary">
+                        <Star className="h-3 w-3 fill-accent text-accent" strokeWidth={1.5} />
+                        {formatRating(product.rating)}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => handleEdit(product)}
+                          className="h-8 cursor-pointer rounded-md px-2.5 text-sm text-ink-secondary transition-colors duration-150 hover:bg-raised hover:text-ink-primary"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => handleDelete(product.id)}
+                          className="h-8 cursor-pointer rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-150 hover:bg-negative-soft hover:text-negative"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
