@@ -1,17 +1,28 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { CheckCircle2, Loader2, Package } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Loader2, Package } from 'lucide-react';
 import { fetchOrders, cancelOrderAPI } from '../services/api';
 import Loader from '../components/Loader';
 import { formatINR, getImageUrl } from '../utils/format';
 
+const STEPS = ['Pending', 'Confirmed', 'Shipped', 'Delivered'];
+
 const STATUS_STYLE = {
   Delivered: 'border-positive/25 bg-positive-soft text-positive',
   Shipped: 'border-info/25 bg-info-soft text-info',
+  Confirmed: 'border-accent/30 bg-accent-soft text-accent',
   Cancelled: 'border-negative/25 bg-negative-soft text-negative',
   Pending: 'border-warning/25 bg-warning-soft text-warning',
-  Processing: 'border-warning/25 bg-warning-soft text-warning',
 };
+
+const formatDateTime = (value) =>
+  new Date(value).toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 
 const OrdersPage = () => {
   const location = useLocation();
@@ -20,6 +31,7 @@ const OrdersPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [cancellingId, setCancellingId] = useState(null);
+  const [expandedId, setExpandedId] = useState(null);
 
   useEffect(() => {
     fetchOrders()
@@ -30,6 +42,7 @@ const OrdersPage = () => {
 
   const handleCancelOrder = async (orderId) => {
     setCancellingId(orderId);
+    setError(null);
     try {
       const { data } = await cancelOrderAPI(orderId);
       setOrders((prev) =>
@@ -86,7 +99,9 @@ const OrdersPage = () => {
             {orderPlaced ? 'Order details will appear shortly' : 'No orders yet'}
           </h2>
           <p className="mt-1 text-sm text-ink-muted">
-            {orderPlaced ? 'Refresh this page in a moment to view tracking' : 'Orders placed in checkout will show up here'}
+            {orderPlaced
+              ? 'Refresh this page in a moment to view tracking'
+              : 'Orders placed in checkout will show up here'}
           </p>
           <Link
             to="/products"
@@ -99,15 +114,19 @@ const OrdersPage = () => {
         <div className="space-y-4">
           {orders.map((order) => {
             const orderId = order.id || order._id;
-            const canCancel = ['Pending', 'Processing'].includes(order.status);
+            const canCancel = ['Pending', 'Confirmed'].includes(order.status);
             const isCancelling = cancellingId === orderId;
             const badgeClass = STATUS_STYLE[order.status] || STATUS_STYLE.Pending;
+            const currentStep = STEPS.indexOf(order.status);
+            const isExpanded = expandedId === orderId;
+            const history = order.statusHistory || [];
 
             return (
               <article
                 key={orderId}
                 className="overflow-hidden rounded-xl border border-hairline bg-card"
               >
+                {/* Header */}
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline px-5 py-4">
                   <div className="flex flex-wrap items-center gap-6">
                     <div>
@@ -140,6 +159,43 @@ const OrdersPage = () => {
                   </span>
                 </div>
 
+                {/* Progress stepper */}
+                {order.status !== 'Cancelled' && (
+                  <div className="border-b border-hairline px-5 py-4">
+                    <ol className="grid grid-cols-4 gap-2" aria-label="Order progress">
+                      {STEPS.map((step, idx) => {
+                        const completed = currentStep > idx;
+                        const active = currentStep === idx;
+                        return (
+                          <li key={step} className="flex flex-col gap-2">
+                            <div
+                              className={`h-1 rounded-sm transition-colors duration-150 ${
+                                completed
+                                  ? 'bg-ink-primary'
+                                  : active
+                                    ? 'bg-accent'
+                                    : 'bg-raised-hover'
+                              }`}
+                            />
+                            <span
+                              className={`text-xs ${
+                                active
+                                  ? 'font-medium text-ink-primary'
+                                  : completed
+                                    ? 'text-ink-secondary'
+                                    : 'text-ink-muted'
+                              }`}
+                            >
+                              {step}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </div>
+                )}
+
+                {/* Items */}
                 <div className="space-y-3 px-5 py-4">
                   {order.items.map((item, i) => (
                     <div key={i} className="flex items-center gap-3">
@@ -163,23 +219,77 @@ const OrdersPage = () => {
                   ))}
                 </div>
 
-                {canCancel && (
-                  <div className="flex justify-end border-t border-hairline px-5 py-3">
-                    <button
-                      id={`cancel-order-${orderId}`}
-                      onClick={() => handleCancelOrder(orderId)}
-                      disabled={isCancelling}
-                      className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-hairline px-3 text-xs font-medium text-ink-secondary transition-colors duration-150 hover:border-negative/40 hover:bg-negative-soft hover:text-negative disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {isCancelling ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
-                          Cancelling…
-                        </>
-                      ) : (
-                        'Cancel order'
-                      )}
-                    </button>
+                {/* Expandable status history */}
+                {isExpanded && history.length > 0 && (
+                  <div className="border-t border-hairline bg-bg/60 px-5 py-4">
+                    <h3 className="mb-3 text-xs font-medium text-ink-muted">
+                      Status history
+                    </h3>
+                    <ol className="space-y-2.5">
+                      {[...history].reverse().map((entry, idx) => (
+                        <li
+                          key={idx}
+                          className="flex flex-wrap items-baseline justify-between gap-2 text-xs"
+                        >
+                          <div className="flex flex-wrap items-baseline gap-2">
+                            <span className="font-medium text-ink-primary">
+                              {entry.status}
+                            </span>
+                            {entry.note && (
+                              <span className="text-ink-secondary">{entry.note}</span>
+                            )}
+                          </div>
+                          <span className="font-mono tabular-nums text-ink-muted">
+                            {formatDateTime(entry.changedAt)}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+
+                {/* Footer actions */}
+                {(canCancel || history.length > 0) && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline px-5 py-3">
+                    {history.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setExpandedId(isExpanded ? null : orderId)}
+                        className="inline-flex cursor-pointer items-center gap-1 text-xs text-ink-secondary transition-colors duration-150 hover:text-ink-primary"
+                      >
+                        {isExpanded ? (
+                          <>
+                            <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            Hide history
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            Status history ({history.length})
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+
+                    {canCancel && (
+                      <button
+                        id={`cancel-order-${orderId}`}
+                        onClick={() => handleCancelOrder(orderId)}
+                        disabled={isCancelling}
+                        className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-lg border border-hairline px-3 text-xs font-medium text-ink-secondary transition-colors duration-150 hover:border-negative/40 hover:bg-negative-soft hover:text-negative disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isCancelling ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.5} />
+                            Cancelling…
+                          </>
+                        ) : (
+                          'Cancel order'
+                        )}
+                      </button>
+                    )}
                   </div>
                 )}
               </article>

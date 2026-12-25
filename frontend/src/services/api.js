@@ -66,6 +66,10 @@ export const removeFromCartAPI = (id) => API.delete(`/cart/${id}`);
 // --- Order APIs ---
 export const placeOrderAPI = (order) => API.post('/orders', order);
 export const fetchOrders = () => API.get('/orders');
-export const cancelOrderAPI = (id) => API.put(`/orders/${id}/cancel`);
+export const fetchAllOrders = () => API.get('/orders/all');
+export const updateOrderStatusAPI = (id, status, note = '') =>
+  API.put(`/orders/${id}/status`, { status, note });
+export const cancelOrderAPI = (id, note = '') =>
+  API.put(`/orders/${id}/cancel`, { note });
 
 export default API;

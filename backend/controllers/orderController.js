@@ -3,6 +3,16 @@ const Order = require("../models/Order");
 const Cart = require("../models/Cart");
 const Product = require("../models/Product");
 
+const ALLOWED_TRANSITIONS = {
+  Pending: ["Confirmed", "Cancelled"],
+  Confirmed: ["Shipped", "Cancelled"],
+  Shipped: ["Delivered"],
+  Delivered: [],
+  Cancelled: [],
+};
+
+const CANCELLABLE_STATUSES = ["Pending", "Confirmed"];
+
 const restoreStock = async (items) => {
   await Promise.all(
     items.map(({ productId, quantity }) =>
@@ -90,6 +100,14 @@ const createOrder = async (req, res) => {
       totalAmount: computedTotal,
       address,
       status: "Pending",
+      statusHistory: [
+        {
+          status: "Pending",
+          changedAt: new Date(),
+          changedBy: req.user._id,
+          note: "Order placed",
+        },
+      ],
     });
 
     // Clear the user's cart after placing the order
@@ -113,9 +131,88 @@ const getOrders = async (req, res) => {
   try {
     const orders = await Order.find({ userId: req.user._id })
       .populate("items.productId", "name price image")
+      .populate("statusHistory.changedBy", "name role")
       .sort({ createdAt: -1 });
 
     res.json(orders);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Get all orders (admin)
+// @route   GET /api/orders/all
+// @access  Admin
+const getAllOrders = async (req, res) => {
+  try {
+    const orders = await Order.find({})
+      .populate("userId", "name email")
+      .populate("items.productId", "name price image")
+      .populate("statusHistory.changedBy", "name role")
+      .sort({ createdAt: -1 });
+
+    res.json(orders);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Update order status (admin)
+// @route   PUT /api/orders/:id/status
+// @access  Admin
+const updateOrderStatus = async (req, res) => {
+  try {
+    const { status, note } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid order ID" });
+    }
+
+    if (typeof status !== "string" || !(status in ALLOWED_TRANSITIONS)) {
+      return res.status(400).json({ message: "Invalid order status" });
+    }
+
+    const allowedPrevious = Object.entries(ALLOWED_TRANSITIONS)
+      .filter(([, nextStates]) => nextStates.includes(status))
+      .map(([prev]) => prev);
+
+    const historyEntry = {
+      status,
+      changedAt: new Date(),
+      changedBy: req.user._id,
+      note: typeof note === "string" ? note.trim() : "",
+    };
+
+    const updatedOrder = await Order.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        status: { $in: allowedPrevious },
+      },
+      {
+        $set: { status },
+        $push: { statusHistory: historyEntry },
+      },
+      { new: true }
+    )
+      .populate("userId", "name email")
+      .populate("items.productId", "name price image")
+      .populate("statusHistory.changedBy", "name role");
+
+    if (!updatedOrder) {
+      const existing = await Order.findById(req.params.id).select("status");
+      if (!existing) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+      return res.status(409).json({
+        message: `Cannot change order status from "${existing.status}" to "${status}"`,
+      });
+    }
+
+    if (status === "Cancelled") {
+      await restoreStock(updatedOrder.items);
+    }
+
+    res.json(updatedOrder);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -126,16 +223,37 @@ const getOrders = async (req, res) => {
 // @access  Private
 const cancelOrder = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: "Invalid order ID" });
+    }
+
+    const note =
+      typeof req.body?.note === "string" && req.body.note.trim()
+        ? req.body.note.trim()
+        : "Cancelled by customer";
+
     // Atomically flip status so concurrent cancel requests cannot double-restore stock
     const cancelledOrder = await Order.findOneAndUpdate(
       {
         _id: req.params.id,
         userId: req.user._id,
-        status: { $in: ["Pending", "Processing"] },
+        status: { $in: CANCELLABLE_STATUSES },
       },
-      { $set: { status: "Cancelled" } },
+      {
+        $set: { status: "Cancelled" },
+        $push: {
+          statusHistory: {
+            status: "Cancelled",
+            changedAt: new Date(),
+            changedBy: req.user._id,
+            note,
+          },
+        },
+      },
       { new: true }
-    );
+    )
+      .populate("items.productId", "name price image")
+      .populate("statusHistory.changedBy", "name role");
 
     if (!cancelledOrder) {
       const existing = await Order.findById(req.params.id);
@@ -163,4 +281,10 @@ const cancelOrder = async (req, res) => {
   }
 };
 
-module.exports = { createOrder, getOrders, cancelOrder };
+module.exports = {
+  createOrder,
+  getOrders,
+  getAllOrders,
+  updateOrderStatus,
+  cancelOrder,
+};
