@@ -1,9 +1,14 @@
 const User = require("../models/User");
 const jwt = require("jsonwebtoken");
 
-// Generate JWT token
+// Generate JWT token with pinned algorithm, issuer, and audience
 const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "7d" });
+  return jwt.sign({ id }, process.env.JWT_SECRET, {
+    algorithm: "HS256",
+    expiresIn: process.env.JWT_EXPIRES_IN || "1d",
+    issuer: "shopverse-api",
+    audience: "shopverse-client",
+  });
 };
 
 // @desc    Register a new user

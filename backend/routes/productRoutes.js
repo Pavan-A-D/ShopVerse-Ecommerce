@@ -11,13 +11,25 @@ const {
 const { protect } = require("../middleware/auth");
 const { admin } = require("../middleware/admin");
 const upload = require("../middleware/upload");
+const {
+  sanitizeInput,
+  validateObjectId,
+  validateProduct,
+} = require("../middleware/validate");
 
 // GET /api/products       — public
-// POST /api/products      — admin (image upload)
+// POST /api/products      — admin (image upload; sanitize/validate after multer parses body)
 router
   .route("/")
   .get(getProducts)
-  .post(protect, admin, upload.single("image"), createProduct);
+  .post(
+    protect,
+    admin,
+    upload.single("image"),
+    sanitizeInput,
+    validateProduct(false),
+    createProduct
+  );
 
 // GET /api/products/low-stock — admin (must be before /:id)
 router.get("/low-stock", protect, admin, getLowStockProducts);
@@ -27,8 +39,16 @@ router.get("/low-stock", protect, admin, getLowStockProducts);
 // DELETE /api/products/:id — admin
 router
   .route("/:id")
-  .get(getProductById)
-  .put(protect, admin, upload.single("image"), updateProduct)
-  .delete(protect, admin, deleteProduct);
+  .get(validateObjectId("id"), getProductById)
+  .put(
+    protect,
+    admin,
+    validateObjectId("id"),
+    upload.single("image"),
+    sanitizeInput,
+    validateProduct(true),
+    updateProduct
+  )
+  .delete(protect, admin, validateObjectId("id"), deleteProduct);
 
 module.exports = router;
